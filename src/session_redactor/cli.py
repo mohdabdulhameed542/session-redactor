@@ -12,11 +12,13 @@ from .redaction import Redactor
 
 
 def _common(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("--format", choices=("auto", "jsonl", "json", "openai"), default="auto")
-    parser.add_argument("--role-field", default="role", help="field holding the message role")
-    parser.add_argument("--content-field", default="content", help="field holding the message text")
+    parser.add_argument("--format", choices=("auto", "jsonl", "json", "messages"), default="auto")
+    parser.add_argument("--role-field", default="role", help="field path for the message role")
     parser.add_argument(
-        "--timestamp-field", default="timestamp", help="field holding the date or time"
+        "--content-field", default="content", help="field path for the message text"
+    )
+    parser.add_argument(
+        "--timestamp-field", default="timestamp", help="field path for the date or time"
     )
     parser.add_argument(
         "--allow", action="append", default=[], help="allow an exact value (repeatable)"
@@ -115,13 +117,13 @@ def main(argv: Sequence[str] | None = None) -> int:
         paths = [path.resolve() for path in (source, output, report_path) if path is not None]
         if len(set(paths)) != len(paths):
             raise ParseError("input, Markdown output and report must use different paths")
-        markdown, counts = render(read_source(source), options)
+        markdown, counts, dropped = render(read_source(source), options)
         if output is not None:
             error_path = output
             atomic_write(output, markdown)
         if report_path is not None:
             error_path = report_path
-        _report({"counts": dict(counts)}, report_path)
+        _report({"counts": dict(counts), "dropped_non_text_parts": dropped}, report_path)
         return 0
     except (OSError, ParseError) as error:
         _error(error_path, describe(error))

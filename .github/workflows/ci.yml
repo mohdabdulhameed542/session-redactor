@@ -20,5 +20,3 @@ jobs:
       - run: ruff format --check .
       - run: mypy --strict src tests
       - run: pytest
-      - name: Check CLI corpus exports for fixture values
-        run: python -m pytest tests/test_corpus.py -k corpus_cli

@@ -8,9 +8,9 @@ Include what you found, how to reproduce it, and the impact you expect. You shou
 
 ## Scope
 
-In scope: code, scripts, templates and detection content in this repository.
+This policy covers code, scripts, templates, and detection content in this repository.
 
-Out of scope: vulnerabilities in Microsoft, Okta, Google Cloud, AWS or other vendor services. Report those to the vendor.
+Report vulnerabilities in third-party services to the relevant provider.
 
 ## Supported versions
 

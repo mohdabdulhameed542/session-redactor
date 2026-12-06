@@ -6,6 +6,8 @@ from pathlib import Path
 
 import pytest
 
+from session_redactor import redaction
+from session_redactor.adapters import Fields, ParseError, parse
 from session_redactor.backfill import STATE_NAME
 from session_redactor.cli import main
 from session_redactor.export import digest
@@ -60,6 +62,37 @@ def test_custom_jsonl_fields_and_filters(tmp_path: Path) -> None:
     )
 
 
+def test_nested_fields_in_envelope(tmp_path: Path) -> None:
+    source = tmp_path / "envelope.jsonl"
+    output = tmp_path / "result.md"
+    record = {"message": {"role": "user", "content": _EMAIL, "timestamp": "2026-12-06"}}
+    data = json.dumps(record).encode("utf-8")
+    source.write_bytes(data + b"\n" + data + b"\n")
+    fields = Fields("message.role", "message.content", "message.timestamp")
+    args = [
+        "export",
+        str(source),
+        "-o",
+        str(output),
+        "--format",
+        "jsonl",
+        "--role-field",
+        fields.role,
+        "--content-field",
+        fields.content,
+        "--timestamp-field",
+        fields.timestamp,
+    ]
+    assert main(args) == 0
+    text = output.read_text(encoding="utf-8")
+    assert text.count("## User\n\n[REDACTED:email]") == 2
+    assert "Date: 2026-12-06" in text
+    assert parse(data, "auto", fields).turns[0].text == _EMAIL
+    assert parse(b'{"message":{"role":"user","content":null}}', "auto", fields).turns[0].text == ""
+    with pytest.raises(ParseError, match="missing content"):
+        parse(b'{"message":{"role":"user"}}', "auto", fields)
+
+
 def test_scan_through_module(tmp_path: Path) -> None:
     source = tmp_path / "session.jsonl"
     report = tmp_path / "report.json"
@@ -81,7 +114,10 @@ def test_scan_through_module(tmp_path: Path) -> None:
     assert process.returncode == 0
     assert process.stderr == ""
     assert process.stdout == report.read_text(encoding="utf-8")
-    assert json.loads(process.stdout) == {"counts": {"email": 1, "github_token": 1}}
+    assert json.loads(process.stdout) == {
+        "counts": {"email": 1, "github_token": 1},
+        "dropped_non_text_parts": 0,
+    }
     assert all(value not in process.stdout for value in (_EMAIL, *VALUES.values()))
     assert sorted(path.name for path in tmp_path.iterdir()) == [report.name, source.name]
 
@@ -103,7 +139,10 @@ def test_cli_allow_options(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -
         ]
     )
     assert status == 0
-    assert json.loads(capsys.readouterr().out) == {"counts": {"jwt": 1}}
+    assert json.loads(capsys.readouterr().out) == {
+        "counts": {"jwt": 1},
+        "dropped_non_text_parts": 0,
+    }
     assert f"{_EMAIL}\nsecond@example.com\n[REDACTED:jwt]" in output.read_text(encoding="utf-8")
 
 
@@ -149,6 +188,28 @@ def test_backfill_skip_change_force_and_recover(
     assert json.loads(capsys.readouterr().out)["exported"] == 1
 
 
+def test_backfill_reexports_after_detector_version_change(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    source = tmp_path / "input"
+    source.mkdir()
+    _transcript(source / "session.jsonl")
+    destination = tmp_path / "archive"
+    args = ["backfill", str(source), str(destination)]
+
+    with monkeypatch.context() as previous:
+        previous.setattr(redaction, "DETECTOR_VERSION", redaction.DETECTOR_VERSION - 1)
+        assert main(args) == 0
+        assert json.loads(capsys.readouterr().out)["exported"] == 1
+        assert main(args) == 0
+        assert json.loads(capsys.readouterr().out)["skipped"] == 1
+
+    assert main(args) == 0
+    assert json.loads(capsys.readouterr().out)["exported"] == 1
+    assert main(args) == 0
+    assert json.loads(capsys.readouterr().out)["skipped"] == 1
+
+
 def test_backfill_dry_run_writes_nothing(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -161,6 +222,8 @@ def test_backfill_dry_run_writes_nothing(
     assert not dest.exists() and not report.parent.exists()
     assert json.loads(capsys.readouterr().out) == {
         "counts": {"email": 1},
+        "dropped_non_text_parts": 0,
+        "sessions": {"session.jsonl.md": {"dropped_non_text_parts": 0}},
         "exported": 0,
         "failed": 0,
         "skipped": 0,
@@ -263,3 +326,46 @@ def test_text_part_boundary_is_redacted(tmp_path: Path) -> None:
     source.write_text(json.dumps(data), encoding="utf-8")
     assert main(["export", str(source), "-o", str(output)]) == 0
     assert "[REDACTED:email]" in output.read_text(encoding="utf-8")
+
+
+def test_reports_dropped_non_text_parts_per_session(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    source = tmp_path / "input"
+    source.mkdir()
+    mixed = source / "mixed.jsonl"
+    content = [
+        {"type": "text", "text": "Public note"},
+        {"type": "tool_call", "arguments": _EMAIL},
+        {"type": "tool_result", "output": _EMAIL},
+        {"type": "image", "data": _EMAIL},
+    ]
+    mixed.write_text(json.dumps({"role": "user", "content": content}), encoding="utf-8")
+    _transcript(source / "plain.jsonl", "Public note")
+    output = tmp_path / "mixed.md"
+    report = tmp_path / "report.json"
+    expected = {"counts": {}, "dropped_non_text_parts": 3}
+    assert main(["scan", str(mixed)]) == 0
+    assert json.loads(capsys.readouterr().out) == expected
+    assert main(["export", str(mixed), "-o", str(output), "--report", str(report)]) == 0
+    assert json.loads(capsys.readouterr().out) == json.loads(report.read_bytes()) == expected
+    assert "## User\n\nPublic note\n" in output.read_text(encoding="utf-8")
+
+    assert main(["backfill", str(source), str(tmp_path / "archive")]) == 0
+    batch = json.loads(capsys.readouterr().out)
+    assert batch["dropped_non_text_parts"] == 3
+    assert batch["sessions"] == {
+        "mixed.jsonl.md": {"dropped_non_text_parts": 3},
+        "plain.jsonl.md": {"dropped_non_text_parts": 0},
+    }
+
+
+def test_export_escapes_turn_headings(tmp_path: Path) -> None:
+    source = tmp_path / "session.jsonl"
+    output = tmp_path / "archive.md"
+    _transcript(source, "# Fake session\n   ## Fake turn\r\n### Fake section\r# Fake heading")
+    assert main(["export", str(source), "-o", str(output)]) == 0
+    assert output.read_bytes().decode("utf-8") == (
+        "# Session\n\nDate: 2026-12-06\n\n## User\n\n"
+        "\\# Fake session\n   \\## Fake turn\r\n\\### Fake section\r\\# Fake heading\n"
+    )

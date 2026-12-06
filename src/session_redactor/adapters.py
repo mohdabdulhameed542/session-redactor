@@ -3,7 +3,9 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from typing import Literal, cast
 
-type InputFormat = Literal["auto", "jsonl", "json", "openai"]
+type InputFormat = Literal["auto", "jsonl", "json", "messages"]
+
+_MISSING = object()
 
 
 class ParseError(ValueError):
@@ -28,6 +30,7 @@ class Session:
     title: str
     date: date | None
     turns: tuple[Turn, ...]
+    dropped_non_text_parts: int = 0
 
 
 def _object(value: object, location: str) -> dict[str, object]:
@@ -55,6 +58,17 @@ def _jsonl(text: str) -> list[object]:
     ]
 
 
+def _field(record: dict[str, object], path: str) -> object:
+    if path in record:
+        return record[path]
+    value: object = record
+    for part in path.split("."):
+        if not isinstance(value, dict):
+            return _MISSING
+        value = cast(dict[str, object], value).get(part, _MISSING)
+    return value
+
+
 def _messages(
     data: object, fields: Fields, *, single: bool
 ) -> tuple[list[object], dict[str, object]]:
@@ -64,28 +78,30 @@ def _messages(
     messages = envelope.get("messages")
     if isinstance(messages, list):
         return cast(list[object], messages), envelope
-    if single and fields.role in envelope:
+    if single and _field(envelope, fields.role) is not _MISSING:
         return [envelope], {}
     raise ParseError("session: expected a message list or a messages array")
 
 
-def _text(value: object, location: str) -> str:
+def _text(value: object, location: str) -> tuple[str, int]:
     if isinstance(value, str):
-        return value
-    if value is None:
-        return ""
+        return value, 0
+    if value is None or value is _MISSING:
+        return "", 0
     if not isinstance(value, list):
         raise ParseError(f"{location}: expected text, text parts or null")
     parts: list[str] = []
+    dropped = 0
     for item in cast(list[object], value):
         part = _object(item, location)
         if part.get("type") not in (None, "text", "input_text", "output_text"):
+            dropped += 1
             continue
         text = part.get("text")
         if not isinstance(text, str):
             raise ParseError(f"{location}: expected a string in the text part")
         parts.append(text)
-    return "".join(parts)
+    return "".join(parts), dropped
 
 
 def _tool_call(value: object, location: str, *, argument_field: str = "arguments") -> Turn:
@@ -144,19 +160,21 @@ def parse(data: bytes, input_format: InputFormat, fields: Fields) -> Session:
             messages, metadata = _messages(decoded, fields, single=True)
     else:
         decoded = _loads(text, "session")
-        messages, metadata = _messages(decoded, fields, single=input_format == "openai")
+        messages, metadata = _messages(decoded, fields, single=input_format == "messages")
 
     raw_title = metadata.get("title")
     title = raw_title if isinstance(raw_title, str) else "Session"
-    session_date = _date(metadata.get(fields.timestamp)) or _date(metadata.get("created"))
+    session_date = _date(_field(metadata, fields.timestamp)) or _date(metadata.get("created"))
     turns: list[Turn] = []
+    dropped_non_text_parts = 0
     for index, value in enumerate(messages, 1):
         location = f"message {index}"
         message = _object(value, location)
-        role = message.get(fields.role)
+        role = _field(message, fields.role)
         if not isinstance(role, str) or not role.strip():
             raise ParseError(f"{location}: expected a role")
-        if fields.content not in message and not (
+        raw_content = _field(message, fields.content)
+        if raw_content is _MISSING and not (
             message.get("tool_calls") or message.get("function_call")
         ):
             raise ParseError(f"{location}: missing content")
@@ -167,11 +185,12 @@ def parse(data: bytes, input_format: InputFormat, fields: Fields) -> Session:
             role = "system"
         elif role not in {"user", "assistant", "system", "tool"}:
             role = "other"
-        content = _text(message.get(fields.content), location)
+        content, dropped = _text(raw_content, location)
+        dropped_non_text_parts += dropped
         tool_turns = _tool_calls(message, location)
         if content or role != "assistant" or not tool_turns:
             turns.append(Turn(role, content))
         turns.extend(tool_turns)
         if session_date is None:
-            session_date = _date(message.get(fields.timestamp))
-    return Session(title, session_date, tuple(turns))
+            session_date = _date(_field(message, fields.timestamp))
+    return Session(title, session_date, tuple(turns), dropped_non_text_parts)

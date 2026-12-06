@@ -8,7 +8,10 @@ ruff check .
 ruff format --check .
 mypy --strict src tests
 pytest
-python -m pytest tests/test_corpus.py -k corpus_cli
 ```
 
-Keep changes focused. Describe the behavior change and the checks run in the pull request. Include positive and negative tests for detector changes and update snapshots when the Markdown format changes. Use synthetic values in fixtures.
+## Test corpus
+
+Fixtures under `tests/corpus` use synthetic values and placeholders such as `{{API_KEY}}`. `tests/fixture_values.py` assembles credential shapes from fragments at runtime to keep scanner-matching values out of the repository. Each adjacent `.md` snapshot shows the expected archive for the expanded input.
+
+The `pytest` suite includes the installed CLI check for fixture values in its output, reports, and state. Detector changes need positive and negative cases. Update snapshots when the expected Markdown changes.

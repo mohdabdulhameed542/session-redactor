@@ -59,10 +59,16 @@ class Result:
     skipped: int = 0
     failed: int = 0
     would_export: int = 0
+    dropped_by_session: dict[str, int] = field(default_factory=dict)
 
     def report(self) -> dict[str, object]:
         return {
             "counts": dict(self.counts),
+            "dropped_non_text_parts": sum(self.dropped_by_session.values()),
+            "sessions": {
+                name: {"dropped_non_text_parts": dropped}
+                for name, dropped in self.dropped_by_session.items()
+            },
             "exported": self.exported,
             "skipped": self.skipped,
             "failed": self.failed,
@@ -186,7 +192,7 @@ def backfill(
             if not force and previous is not None and previous.matches(source, signature, output):
                 result.skipped += 1
                 continue
-            markdown, counts = render(source, options)
+            markdown, counts, dropped = render(source, options)
             if dry_run:
                 result.would_export += 1
             else:
@@ -201,6 +207,7 @@ def backfill(
                 )
                 result.exported += 1
             result.counts.update(counts)
+            result.dropped_by_session[output.name] = dropped
         except (OSError, ParseError) as error:
             result.failed += 1
             on_error(path, describe(error))

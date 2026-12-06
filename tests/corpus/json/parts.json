@@ -24,7 +24,7 @@
         },
         {
           "type": "text",
-          "text": "client_secret: \"EXAMPLE0123456789EXAMPLE\""
+          "text": "client_secret: \"EXAMPLE0123456789EXAMPLE\"\nAPI keys: {{API_KEY}}, {{API_PROJECT}}\nOther tokens: {{GITLAB}}, {{STRIPE_SECRET}}, {{STRIPE_RESTRICTED}}, {{NPM}}"
         }
       ]
     }

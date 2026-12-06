@@ -10,6 +10,12 @@ VALUES = {
     "CLOUD_SECRET": "".join(("EXAMPLE", "01/") * 4),
     "GITHUB": "".join(("gh", "p_", "EXAMPLE" * 5, "0")),
     "SLACK": "-".join(("".join(("xo", "xb")), "0123456789", "0123456789", "EXAMPLEEXAMPLE")),
+    "API_KEY": "".join(("sk", "-", "EXAMPLE" * 2, "0123_-")),
+    "API_PROJECT": "".join(("sk", "-proj-", "EXAMPLE" * 2, "0123_-")),
+    "GITLAB": "".join(("gl", "pat-", "EXAMPLE" * 2, "0123_-")),
+    "STRIPE_SECRET": "".join(("sk_", "live_", "EXAMPLE" * 3, "012")),
+    "STRIPE_RESTRICTED": "".join(("rk_", "live_", "EXAMPLE" * 3, "012")),
+    "NPM": "".join(("np", "m_", "EXAMPLE" * 5, "0")),
     "JWT": ".".join(("".join(("ey", "JEXAMPLE")), "EXAMPLE0123456789", "EXAMPLEEXAMPLE")),
     "BASIC": base64.b64encode(b"example:EXAMPLE0123456789").decode("ascii"),
 }

@@ -20,6 +20,10 @@ KINDS = {
     "cloud_secret_key",
     "github_token",
     "slack_token",
+    "api_key",
+    "gitlab_token",
+    "stripe_key",
+    "npm_token",
     "jwt",
     "bearer",
     "basic",
@@ -40,9 +44,9 @@ def test_corpus_snapshot(fixture: Path, tmp_path: Path) -> None:
     path.write_bytes(materialize(fixture))
     source = read_source(path)
     explicit = cast(InputFormat, fixture.parent.name)
-    result, counts = render(source, Options(input_format=explicit))
+    result, counts, dropped = render(source, Options(input_format=explicit))
     assert result == _expected(fixture)
-    assert render(source, Options()) == (result, counts)
+    assert render(source, Options()) == (result, counts, dropped)
 
 
 def _fixture_free(content: str) -> None:
@@ -81,3 +85,4 @@ def test_corpus_cli_never_writes_fixture_values(tmp_path: Path) -> None:
     assert data == json.loads(process.stdout)
     assert set(data["counts"]) == KINDS
     assert data["exported"] == len(FIXTURES)
+    assert data["dropped_non_text_parts"] == 2

@@ -1,5 +1,6 @@
 import json
 import os
+import re
 import tempfile
 from collections import Counter
 from dataclasses import dataclass, field
@@ -7,6 +8,7 @@ from datetime import UTC, datetime
 from hashlib import sha256
 from pathlib import Path
 
+from . import redaction
 from .adapters import Fields, InputFormat, ParseError, parse
 from .redaction import Redactor
 
@@ -17,6 +19,7 @@ _HEADINGS = {
     "system": "System",
     "other": "Other",
 }
+_TURN_HEADING = re.compile(r"(?<![^\r\n])( {0,3})(?=#)")
 
 
 @dataclass(frozen=True)
@@ -30,6 +33,7 @@ class Options:
 
     def signature(self) -> str:
         values = (
+            redaction.DETECTOR_VERSION,
             self.input_format,
             (self.fields.role, self.fields.content, self.fields.timestamp),
             sorted(self.redactor.allow_values),
@@ -68,7 +72,7 @@ def read_source(path: Path) -> Source:
     return Source(data, after.st_size, after.st_mtime_ns, digest(data))
 
 
-def render(source: Source, options: Options) -> tuple[bytes, Counter[str]]:
+def render(source: Source, options: Options) -> tuple[bytes, Counter[str], int]:
     session = parse(source.data, options.input_format, options.fields)
     counts: Counter[str] = Counter()
     title = " ".join(options.redactor.redact(session.title, counts).split()) or "Session"
@@ -77,12 +81,13 @@ def render(source: Source, options: Options) -> tuple[bytes, Counter[str]]:
     for turn in session.turns:
         if options.includes(turn.role):
             body = options.redactor.redact(turn.text, counts).rstrip("\r\n")
+            body = _TURN_HEADING.sub(r"\1\\", body)
             blocks.append(f"## {_HEADINGS[turn.role]}\n\n{body}")
     try:
         markdown = ("\n\n".join(blocks).rstrip("\n") + "\n").encode("utf-8")
     except UnicodeEncodeError:
         raise ParseError("text contains an invalid Unicode character") from None
-    return markdown, counts
+    return markdown, counts, session.dropped_non_text_parts
 
 
 def atomic_write(path: Path, data: bytes) -> None:

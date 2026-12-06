@@ -1,5 +1,6 @@
 import re
 from collections import Counter
+from time import perf_counter
 
 import pytest
 
@@ -50,6 +51,22 @@ def _check(text: str, expected: str, kind: str) -> None:
             "{}",
             VALUES["SLACK"].replace("xb", "xo"),
         ),
+        ("api_key", f"Use ({VALUES['API_KEY']}).", "Use ({}).", VALUES["API_KEY"][:-1]),
+        (
+            "api_key",
+            f"Use {VALUES['API_PROJECT']} here.",
+            "Use {} here.",
+            VALUES["API_PROJECT"][:-6],
+        ),
+        ("gitlab_token", VALUES["GITLAB"], "{}", VALUES["GITLAB"] + "0"),
+        ("stripe_key", VALUES["STRIPE_SECRET"], "{}", VALUES["STRIPE_SECRET"][:-1]),
+        (
+            "stripe_key",
+            VALUES["STRIPE_RESTRICTED"],
+            "{}",
+            VALUES["STRIPE_RESTRICTED"].replace("live", "test"),
+        ),
+        ("npm_token", VALUES["NPM"], "{}", VALUES["NPM"] + "0"),
         (
             "jwt",
             VALUES["JWT"],
@@ -70,15 +87,15 @@ def _check(text: str, expected: str, kind: str) -> None:
         ),
         (
             "url_password",
-            "postgres://example:EXAMPLE%40123@example.com/db",
-            "postgres://example:{}@example.com/db",
+            "-postgres://example:EXAMPLE%40123@example.com/db",
+            "-postgres://example:{}@example.com/db",
             "postgres://example.com:5432/db",
         ),
         (
             "connection_string",
             "Pwd={EXAMPLE;VALUE}}};Driver=Example",
             "Pwd={{}};Driver=Example",
-            "Pwd=example;Mode=ReadOnly",
+            "Pwd=abc;Mode=ReadOnly",
         ),
         (
             "assigned_secret",
@@ -101,6 +118,37 @@ def test_detector(kind: str, text: str, expected: str, near_miss: str) -> None:
     assert not counts
 
 
+@pytest.mark.parametrize("suffix", ["", "\n\nPublic note", "\r\n \t\r\nPublic note"])
+def test_truncated_private_key(suffix: str) -> None:
+    truncated = VALUES["PEM"].rsplit("\n", 1)[0]
+    _check(f"Key:\n{truncated}{suffix}", f"Key:\n{{}}{suffix}", "private_key")
+
+
+def test_private_key_with_blank_line_before_footer() -> None:
+    key = VALUES["PEM"].replace("\n", "\n\n", 1)
+    _check(f"{key}\nPublic note", "{}\nPublic note", "private_key")
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("password=fern", "password={}"),
+        ("PASSWD: 'moss'", "PASSWD: '{}'"),
+        ('"pwd": "reed"', '"pwd": "{}"'),
+        ("passphrase = 'oak tree'", "passphrase = '{}'"),
+    ],
+)
+def test_password_without_entropy(text: str, expected: str) -> None:
+    _check(text, expected, "assigned_secret")
+
+
+def test_long_hyphen_run() -> None:
+    prefix = "a-" * 25_000
+    start = perf_counter()
+    _check(f"{prefix} password=fern", f"{prefix} password={{}}", "assigned_secret")
+    assert perf_counter() - start < 1
+
+
 @pytest.mark.parametrize(
     "text",
     [
@@ -108,6 +156,12 @@ def test_detector(kind: str, text: str, expected: str, near_miss: str) -> None:
         f'key = "{_HASH}"',
         f'token = "{_GUID}"',
         'secret = "short"',
+        'password = "abc"',
+        "api-token: fern",
+        "db_password=fern",
+        "x" + VALUES["API_KEY"],
+        VALUES["GITLAB"][:-1],
+        VALUES["NPM"][:-1],
         "A name such as password should remain readable.",
         "https://example.com/path",
         "Use [REDACTED:jwt] for the value.",

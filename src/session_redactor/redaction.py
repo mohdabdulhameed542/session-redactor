@@ -4,11 +4,22 @@ from collections import Counter
 from dataclasses import dataclass
 from re import Match, Pattern
 
-_PEM = r"-----BEGIN (?P<label>(?:[A-Z0-9]+ )*PRIVATE KEY)-----[\s\S]*?-----END (?P=label)-----"
+DETECTOR_VERSION = 2
+
+_PEM = (
+    r"-----BEGIN (?P<label>(?:[A-Z0-9]+ )*PRIVATE KEY)-----"
+    r"(?:[\s\S]*?-----END (?P=label)-----|[\s\S]*?(?=\r?\n[ \t]*\r?\n|\Z))"
+)
 _ASSIGN = r"""["']?[ \t]*[:=][ \t]*"""
-_VALUE = (
-    r"""(?:"(?P<double>(?:\\.|[^"\\\r\n])+)"|'(?P<single>[^'\r\n]+)'|"""
-    r"""(?P<bare>[A-Za-z0-9_./~+%@$!^?&*=-]+))"""
+_QUOTED_VALUE = r"""(?:"(?P<double>(?:\\.|[^"\\\r\n])+)"|'(?P<single>[^'\r\n]+)'|"""
+_VALUE = re.compile(_QUOTED_VALUE + r"(?P<bare>[A-Za-z0-9_./~+%@$!^?&*=-]+))")
+_PASSWORD_VALUE = re.compile(_QUOTED_VALUE + r"""(?P<bare>[^\s"'`,;{}\[\]<>]+))""")
+_PASSWORD_NAMES = {"password", "passwd", "pwd", "passphrase"}
+# Check each full name once, including hyphenated names that have no assignment.
+_ASSIGNMENT = re.compile(r"(?i)(?<![\w-])([a-z0-9_-]++)" + _ASSIGN)
+_SECRET_NAME = re.compile(
+    r"(?i)(?:^|[_-])(?:api|access|auth|client|db|private|session|refresh)?"
+    r"(?:password|passwd|pwd|passphrase|secret|token|key)(?=[_-]|$)"
 )
 _CLOUD_SECRET = (
     r"(?i:\b(?:(?:aws[_-]?)?secret[_-]?access[_-]?key|aws[_-]secret[_-]key)"
@@ -17,7 +28,7 @@ _CLOUD_SECRET = (
 )
 _AUTH = r"""(?i:\bauthorization""" + _ASSIGN + r"""["']?"""
 _URL = (
-    r"""(?i:\b[a-z][a-z0-9+.-]*://)[^:@/\s<>"']*:"""
+    r"""(?i:(?<![a-z0-9+.-])(?>[a-z0-9+.-]*?\b[a-z])[a-z0-9+.-]*+://)[^:@/\s<>"']*:"""
     r"""(?P<value>[^@/?#\s<>"']+)@(?=[a-zA-Z0-9\[])"""
 )
 _CONNECTION = re.compile(
@@ -30,10 +41,6 @@ _CONNECTION_FIELD = re.compile(
     r"""(?i)(?:^|[;"'\s])(?:server|host|address|data source|database|initial catalog|"""
     r"""user id|uid|user|driver|accountname|endpoint|endpoint suffix|"""
     r"""endpointsuffix|defaultendpointsprotocol)[ \t]*=""",
-)
-_GENERIC = re.compile(
-    r"(?i)\b(?:[a-z0-9]+[_-])*(?:api|access|auth|client|db|private|session|refresh)?"
-    r"(?:password|passwd|pwd|secret|token|key)(?:[_-][a-z0-9]+)*" + _ASSIGN + _VALUE,
 )
 _UUID = re.compile(r"(?i)[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}")
 _HEX = re.compile(r"(?i)[0-9a-f]+")
@@ -70,8 +77,12 @@ _DETECTORS = (
         "slack_token",
         re.compile(r"\bxox[baprs](?=[-A-Za-z0-9]{12,}\b)(?:-[A-Za-z0-9]+){2,}\b"),
     ),
+    Detector("api_key", re.compile(r"\bsk-[A-Za-z0-9_-]{20,}")),
+    Detector("gitlab_token", re.compile(r"\bglpat-[A-Za-z0-9_-]{20}(?![\w-])")),
+    Detector("stripe_key", re.compile(r"\b[rs]k_live_[A-Za-z0-9]{24,}\b")),
+    Detector("npm_token", re.compile(r"\bnpm_[A-Za-z0-9]{36}\b")),
     Detector("jwt", re.compile(r"\beyJ[A-Za-z0-9_-]{2,}\.[A-Za-z0-9_-]{2,}\.[A-Za-z0-9_-]+\b")),
-    Detector("assigned_secret", _GENERIC),
+    Detector("assigned_secret", _ASSIGNMENT),
     Detector(
         "email",
         re.compile(
@@ -118,6 +129,7 @@ def _connection_value(text: str, match: Match[str]) -> tuple[int, int] | None:
 
 def _spans(text: str, detector: Detector, priority: int) -> list[Span]:
     spans: list[Span] = []
+    value_end = 0
     for match in detector.pattern.finditer(text):
         if detector.kind == "connection_string":
             bounds = _connection_value(text, match)
@@ -125,8 +137,21 @@ def _spans(text: str, detector: Detector, priority: int) -> list[Span]:
                 continue
             start, end = bounds
         elif detector.kind == "assigned_secret":
-            start, end = match.span(_value_group(match))
-            if not _high_entropy(text[start:end]):
+            if match.start() < value_end:
+                continue
+            name = match[1]
+            is_password = name.lower() in _PASSWORD_NAMES
+            if not is_password and not _SECRET_NAME.search(name):
+                continue
+            value_pattern = _PASSWORD_VALUE if is_password else _VALUE
+            value = value_pattern.match(text, match.end())
+            if value is None:
+                continue
+            value_end = value.end()
+            start, end = value.span(_value_group(value))
+            if is_password and end - start < 4:
+                continue
+            if not is_password and not _high_entropy(text[start:end]):
                 continue
         else:
             start, end = match.span(detector.group)

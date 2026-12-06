@@ -11,7 +11,6 @@ dependencies = []
 
 [project.scripts]
 session-redactor = "session_redactor.cli:main"
-redactor = "session_redactor.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
