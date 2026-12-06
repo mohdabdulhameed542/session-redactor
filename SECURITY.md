@@ -12,4 +12,4 @@ This policy covers the `session_redactor` package and its command-line tool: tra
 
 ## Supported versions
 
-Only the latest release on the default branch receives fixes.
+Only the latest release, 0.1.0, receives fixes. Unreleased changes on the default branch are not a supported release.

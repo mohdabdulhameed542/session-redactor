@@ -9,7 +9,8 @@
 - Corpus snapshots and a CLI check for surviving fixture values.
 - Detection of PGP private key blocks, `Authorization: SSWS` and `token` headers, `Cookie` headers, Google API keys, and GitLab personal access tokens longer than 20 characters.
 - `--report` is written on `backfill --dry-run` as well.
-- Private keys that are truncated, and short values on password assignments, are redacted; assignment and URL matching stays linear on long hyphenated text.
+- Private keys that are truncated, and short values on password assignments, are redacted.
+- Assignment and URL matching stays linear on long hyphenated text.
 - Backfill re-exports unchanged sources when the detector version changes.
 - Field paths may be dotted, and each session reports its dropped non-text parts.
 - Heading markers in turn text are escaped in Markdown output.
