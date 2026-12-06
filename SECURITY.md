@@ -8,9 +8,7 @@ Include what you found, how to reproduce it, and the impact you expect. You shou
 
 ## Scope
 
-This policy covers code, scripts, templates, and detection content in this repository.
-
-Report vulnerabilities in third-party services to the relevant provider.
+This policy covers the `session_redactor` package and its command-line tool: transcript parsing, redaction, Markdown export, and backfill state and output handling. Examples of in-scope reports are a credential shape that the documented detectors should catch but do not, output that reproduces a redacted value, and writes outside the requested output paths.
 
 ## Supported versions
 

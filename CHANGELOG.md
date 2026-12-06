@@ -2,16 +2,6 @@
 
 All notable changes to this project are documented here.
 
-## Unreleased
-
-- Redact truncated private keys, short values on password assignments, and additional API token formats.
-- Keep assignment and URL matching linear on long hyphenated text.
-- Re-export unchanged sources when the detector version changes.
-- Accept dotted field paths and report dropped non-text content parts per session.
-- Escape heading markers in Markdown turn text.
-- Use `--format messages` for explicit single-message JSON input and `session-redactor` as the sole console script.
-- Document allow-list containment and add a before-and-after example.
-
 ## [0.1.0] - 2026-12-06
 
 ### Added
@@ -19,3 +9,11 @@ All notable changes to this project are documented here.
 - Export, scan, and recursive backfill commands for JSON and JSON Lines transcripts.
 - Typed redaction, allow-lists, count reports, and atomic output writes.
 - Corpus snapshots and a CLI check for surviving fixture values.
+- Detection of PGP private key blocks, `Authorization: SSWS` and `token` headers, `Cookie` headers, Google API keys, and GitLab personal access tokens longer than 20 characters.
+- `--report` is written on `backfill --dry-run` as well.
+- Private keys that are truncated, and short values on password assignments, are redacted; assignment and URL matching stays linear on long hyphenated text.
+- Backfill re-exports unchanged sources when the detector version changes.
+- Field paths may be dotted, and each session reports its dropped non-text parts.
+- Heading markers in turn text are escaped in Markdown output.
+- `--format messages` reads a single JSON message, and `session-redactor` is the only console script.
+- The README documents allow-list containment, shows a before-and-after example, and lists limitations.

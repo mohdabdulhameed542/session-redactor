@@ -4,10 +4,10 @@ from collections import Counter
 from dataclasses import dataclass
 from re import Match, Pattern
 
-DETECTOR_VERSION = 2
+DETECTOR_VERSION = 3
 
 _PEM = (
-    r"-----BEGIN (?P<label>(?:[A-Z0-9]+ )*PRIVATE KEY)-----"
+    r"-----BEGIN (?P<label>(?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?)-----"
     r"(?:[\s\S]*?-----END (?P=label)-----|[\s\S]*?(?=\r?\n[ \t]*\r?\n|\Z))"
 )
 _ASSIGN = r"""["']?[ \t]*[:=][ \t]*"""
@@ -65,6 +65,19 @@ _DETECTORS = (
         re.compile(_AUTH + r"basic[ \t]+)(?P<value>[A-Za-z0-9+/]{4,}={0,2})(?![\w+/=-])"),
         "value",
     ),
+    Detector(
+        "auth_token",
+        re.compile(_AUTH + r"(?:ssws|token)[ \t]+)(?P<value>[A-Za-z0-9._~+/-]{8,}=*)"),
+        "value",
+    ),
+    Detector(
+        "cookie",
+        re.compile(
+            r"""(?im)^[ \t]*["']?(?:set-)?cookie["']?[ \t]*:[ \t]*["']?"""
+            r"""(?P<value>[^\s=;,"']+=[^\r\n"']+)"""
+        ),
+        "value",
+    ),
     Detector("url_password", re.compile(_URL), "value"),
     Detector("connection_string", _CONNECTION),
     Detector("cloud_secret_key", re.compile(_CLOUD_SECRET), "value"),
@@ -78,7 +91,10 @@ _DETECTORS = (
         re.compile(r"\bxox[baprs](?=[-A-Za-z0-9]{12,}\b)(?:-[A-Za-z0-9]+){2,}\b"),
     ),
     Detector("api_key", re.compile(r"\bsk-[A-Za-z0-9_-]{20,}")),
-    Detector("gitlab_token", re.compile(r"\bglpat-[A-Za-z0-9_-]{20}(?![\w-])")),
+    Detector("google_api_key", re.compile(r"\bAIza[A-Za-z0-9_-]{35}(?![\w-])")),
+    Detector(
+        "gitlab_token", re.compile(r"\bglpat-[A-Za-z0-9_-]{20,}(?:\.[A-Za-z0-9_-]+)*(?![\w-])")
+    ),
     Detector("stripe_key", re.compile(r"\b[rs]k_live_[A-Za-z0-9]{24,}\b")),
     Detector("npm_token", re.compile(r"\bnpm_[A-Za-z0-9]{36}\b")),
     Detector("jwt", re.compile(r"\beyJ[A-Za-z0-9_-]{2,}\.[A-Za-z0-9_-]{2,}\.[A-Za-z0-9_-]+\b")),

@@ -37,16 +37,25 @@ The archive date comes from the session timestamp, the first usable message time
 
 ## Redaction and allow-lists
 
-Detectors cover private keys, authorization headers, passwords, connection strings, common token formats, and email addresses. The keys `password`, `passwd`, `pwd`, and `passphrase` match values of four or more characters. Generic names such as `api_token` require a high-entropy value and leave common hash and UUID shapes intact.
+Detectors cover private keys (PEM and PGP blocks), `Authorization` headers using the Bearer, Basic, SSWS, or token schemes, `Cookie` and `Set-Cookie` headers, passwords, connection strings, common token formats including Google API keys, and email addresses. The keys `password`, `passwd`, `pwd`, and `passphrase` match values of four or more characters. Generic names such as `api_token` require a high-entropy value and leave common hash and UUID shapes intact.
 
 Repeat `--allow VALUE` for exact values or `--allow-pattern REGEX` for full regex matches. An allowed span suppresses every detection fully inside it, whatever the detector type.
-
-Regex detection can miss novel formats, encoded secrets, and credentials split across messages.
 
 ## Reports and backfill
 
 Each command prints JSON with redaction counts and `dropped_non_text_parts`. The latter counts entries such as images, tool calls, and tool results in content arrays. Textual tool turns follow the role filters. Use `--report FILE` to save the JSON.
 
-Backfill covers `.json`, `.jsonl`, and `.ndjson` files recursively. The `sessions` section gives the dropped-part count by archive filename for each export or proposed export. `--dry-run` reports proposed exports without writing files. `--force` includes unchanged sources.
+Backfill covers `.json`, `.jsonl`, and `.ndjson` files recursively. The `sessions` section gives the dropped-part count by archive filename for each export or proposed export. `--dry-run` reports proposed exports without writing archive files; `--report` is still written. `--force` includes unchanged sources.
 
 The backfill state lets later runs skip unchanged sources with intact archives. Changes to export settings or the detector version trigger a new export. Top-level filenames get a `.md` suffix, nested files get a path digest, and basenames containing recognized sensitive values are replaced with a digest.
+
+## Limitations
+
+Detection is regex-based and checks each message on its own. These cases are not covered:
+
+- Azure shared access signature `sig=` query parameters.
+- Environment variables whose names have no separator before the secret word, such as `PGPASSWORD`.
+- Encoded, obfuscated, or split secrets, including a credential spread over several messages.
+- Token formats other than the ones listed under redaction, and generic names whose value has low entropy.
+
+Output from a new transcript source should be reviewed before it is shared. The test corpus uses synthetic transcripts, so real exports from specific tools are untested. Use `--allow` and `--allow-pattern` only for values known to be safe.

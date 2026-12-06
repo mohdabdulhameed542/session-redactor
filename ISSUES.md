@@ -1,45 +1,27 @@
-# Draft issues
+# Good first issues
 
 ## Add a JSON Lines line-count test
 
-Labels `good first issue`, `tests`
+Labels: `good first issue`, `tests`
 
-Verify that blank lines preceding a bad record count toward the reported line number.
-
-Acceptance criteria
-
-- Create a fixture with blank lines before a malformed record.
-- Assert the filename, line number, and nonzero exit status.
+A malformed record after blank lines should be reported with the physical line number. Write a fixture with blank lines before the bad record, then assert the file name, the line number, and a nonzero exit status.
 
 ## Document role filtering with tool calls
 
-Labels `good first issue`, `documentation`
+Labels: `good first issue`, `documentation`
 
-Show how to export user and assistant text from a transcript containing tool calls.
-
-Acceptance criteria
-
-- Add a command using an existing corpus path.
-- Describe the turns kept by `--text-only`.
+The README does not show which turns `--text-only` keeps when a transcript contains tool calls. Add a command that uses a path from the test corpus and list the turns it keeps.
 
 ## Test repeated source basenames
 
-Labels `good first issue`, `tests`
+Labels: `good first issue`, `tests`
 
-Exercise backfill with two transcripts named alike in different directories.
-
-Acceptance criteria
-
-- Verify both exports exist and contain their own transcript text.
-- Verify a second run skips both inputs.
+- Run backfill on two transcripts with the same file name in different directories.
+- Check that each export holds its own transcript text.
+- Check that a second run skips both.
 
 ## Document date fallback with an example
 
-Labels `good first issue`, `documentation`
+Labels: `good first issue`, `documentation`
 
-Explain which date the CLI picks when a transcript has no usable timestamp.
-
-Acceptance criteria
-
-- Describe the fallback to the source modification date in UTC.
-- Include a command that still works with an input without a timestamp.
+When a transcript has no usable timestamp, the archive date comes from the source file's modification time in UTC. State that in the README next to a command that exports such a file.

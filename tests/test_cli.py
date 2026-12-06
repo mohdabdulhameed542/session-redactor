@@ -219,8 +219,10 @@ def test_backfill_dry_run_writes_nothing(
     dest = tmp_path / "dest"
     report = tmp_path / "reports" / "counts.json"
     assert main(["backfill", str(source), str(dest), "--dry-run", "--report", str(report)]) == 0
-    assert not dest.exists() and not report.parent.exists()
-    assert json.loads(capsys.readouterr().out) == {
+    assert not dest.exists()
+    printed = json.loads(capsys.readouterr().out)
+    assert json.loads(report.read_text(encoding="utf-8")) == printed
+    assert printed == {
         "counts": {"email": 1},
         "dropped_non_text_parts": 0,
         "sessions": {"session.jsonl.md": {"dropped_non_text_parts": 0}},

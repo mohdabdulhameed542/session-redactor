@@ -10,6 +10,10 @@ from .fixture_values import VALUES
 
 _HASH = "0123456789abcdef" * 4
 _GUID = "00000000-0000-0000-0000-000000000000"
+_PGP = "\n".join(
+    ("-----BEGIN PGP PRIVATE KEY BLOCK-----", "EXAMPLE" * 5, "-----END PGP PRIVATE KEY BLOCK-----")
+)
+_AIZA = "".join(("AI", "za", "EXAMPLE" * 5))
 
 
 def _check(text: str, expected: str, kind: str) -> None:
@@ -58,7 +62,7 @@ def _check(text: str, expected: str, kind: str) -> None:
             "Use {} here.",
             VALUES["API_PROJECT"][:-6],
         ),
-        ("gitlab_token", VALUES["GITLAB"], "{}", VALUES["GITLAB"] + "0"),
+        ("gitlab_token", VALUES["GITLAB"], "{}", VALUES["GITLAB"][:-2]),
         ("stripe_key", VALUES["STRIPE_SECRET"], "{}", VALUES["STRIPE_SECRET"][:-1]),
         (
             "stripe_key",
@@ -84,6 +88,42 @@ def _check(text: str, expected: str, kind: str) -> None:
             f'"Authorization": "Basic {VALUES["BASIC"]}"',
             '"Authorization": "Basic {}"',
             "Authorization: Basic <value>",
+        ),
+        (
+            "auth_token",
+            "Authorization: SSWS EXAMPLE0123456789EXAMPLE",
+            "Authorization: SSWS {}",
+            "Authorization: SSWS",
+        ),
+        (
+            "auth_token",
+            '"authorization": "token EXAMPLE0123456789"',
+            '"authorization": "token {}"',
+            "Authorization: token short",
+        ),
+        (
+            "private_key",
+            _PGP,
+            "{}",
+            _PGP.replace("PRIVATE", "PUBLIC"),
+        ),
+        (
+            "google_api_key",
+            f"key={_AIZA}.",
+            "key={}.",
+            _AIZA[:-1],
+        ),
+        (
+            "cookie",
+            "Cookie: sid=EXAMPLE0123; theme=dark",
+            "Cookie: {}",
+            "Cookie: none",
+        ),
+        (
+            "gitlab_token",
+            "".join(("gl", "pat-", "EXAMPLE" * 5, ".01.EXAMPLE01")),
+            "{}",
+            "glpat-short",
         ),
         (
             "url_password",

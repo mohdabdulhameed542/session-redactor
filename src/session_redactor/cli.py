@@ -110,7 +110,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             )
             if report_path is not None:
                 error_path = report_path
-            _report(result.report(), None if args.dry_run else report_path)
+            _report(result.report(), report_path)
             return int(result.failed > 0)
 
         output = cast(Path, args.output) if args.command == "export" else None
