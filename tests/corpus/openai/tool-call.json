@@ -1,0 +1,27 @@
+{
+  "title": "Tool calls",
+  "timestamp": "2026-12-06",
+  "messages": [
+    {
+      "role": "user",
+      "content": "Check reader@example.com."
+    },
+    {
+      "role": "assistant",
+      "content": null,
+      "tool_calls": [
+        {
+          "type": "function",
+          "function": {
+            "name": "inspect",
+            "arguments": "{\"token\":\"EXAMPLE0123456789EXAMPLE\",\"id\":\"{{CLOUD_ACCESS}}\"}"
+          }
+        }
+      ]
+    },
+    {
+      "role": "tool",
+      "content": "AWS_SECRET_ACCESS_KEY={{CLOUD_SECRET}}\n{{GITHUB}}\n{{SLACK}}"
+    }
+  ]
+}

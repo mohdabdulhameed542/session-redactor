@@ -1,0 +1,2 @@
+{"role":"user","content":"Send the notes to reader@example.com.","timestamp":"2026-12-06T08:00:00Z"}
+{"role":"assistant","content":"```sh\nexport AWS_ACCESS_KEY_ID={{CLOUD_ACCESS}}\nexport AWS_SECRET_ACCESS_KEY={{CLOUD_SECRET}}\nexport APP_TOKEN=EXAMPLE0123456789EXAMPLE\n```"}

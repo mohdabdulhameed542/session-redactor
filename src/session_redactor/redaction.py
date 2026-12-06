@@ -1,0 +1,194 @@
+import math
+import re
+from collections import Counter
+from dataclasses import dataclass
+from re import Match, Pattern
+
+_PEM = r"-----BEGIN (?P<label>(?:[A-Z0-9]+ )*PRIVATE KEY)-----[\s\S]*?-----END (?P=label)-----"
+_ASSIGN = r"""["']?[ \t]*[:=][ \t]*"""
+_VALUE = (
+    r"""(?:"(?P<double>(?:\\.|[^"\\\r\n])+)"|'(?P<single>[^'\r\n]+)'|"""
+    r"""(?P<bare>[A-Za-z0-9_./~+%@$!^?&*=-]+))"""
+)
+_CLOUD_SECRET = (
+    r"(?i:\b(?:(?:aws[_-]?)?secret[_-]?access[_-]?key|aws[_-]secret[_-]key)"
+    + _ASSIGN
+    + r"""["']?)(?P<value>[A-Za-z0-9/+=]{40})(?![A-Za-z0-9/+=])"""
+)
+_AUTH = r"""(?i:\bauthorization""" + _ASSIGN + r"""["']?"""
+_URL = (
+    r"""(?i:\b[a-z][a-z0-9+.-]*://)[^:@/\s<>"']*:"""
+    r"""(?P<value>[^@/?#\s<>"']+)@(?=[a-zA-Z0-9\[])"""
+)
+_CONNECTION = re.compile(
+    r"""(?i)(?:^|[;"'])[ \t]*(?:password|pwd|accountkey|sharedaccesskey)"""
+    r"""[ \t]*=[ \t]*(?:"(?P<double>[^"\r\n]+)"|'(?P<single>[^'\r\n]+)'|"""
+    r"""\{(?P<braced>(?:}}|[^}\r\n])+)\}|(?P<bare>[^;"'\r\n\x60]+))""",
+    re.MULTILINE,
+)
+_CONNECTION_FIELD = re.compile(
+    r"""(?i)(?:^|[;"'\s])(?:server|host|address|data source|database|initial catalog|"""
+    r"""user id|uid|user|driver|accountname|endpoint|endpoint suffix|"""
+    r"""endpointsuffix|defaultendpointsprotocol)[ \t]*=""",
+)
+_GENERIC = re.compile(
+    r"(?i)\b(?:[a-z0-9]+[_-])*(?:api|access|auth|client|db|private|session|refresh)?"
+    r"(?:password|passwd|pwd|secret|token|key)(?:[_-][a-z0-9]+)*" + _ASSIGN + _VALUE,
+)
+_UUID = re.compile(r"(?i)[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}")
+_HEX = re.compile(r"(?i)[0-9a-f]+")
+
+
+@dataclass(frozen=True)
+class Detector:
+    kind: str
+    pattern: Pattern[str]
+    group: str | int = 0
+
+
+_DETECTORS = (
+    Detector("private_key", re.compile(_PEM)),
+    Detector(
+        "bearer",
+        re.compile(_AUTH + r"bearer[ \t]+)(?P<value>[A-Za-z0-9._~+/-]+=*)"),
+        "value",
+    ),
+    Detector(
+        "basic",
+        re.compile(_AUTH + r"basic[ \t]+)(?P<value>[A-Za-z0-9+/]{4,}={0,2})(?![\w+/=-])"),
+        "value",
+    ),
+    Detector("url_password", re.compile(_URL), "value"),
+    Detector("connection_string", _CONNECTION),
+    Detector("cloud_secret_key", re.compile(_CLOUD_SECRET), "value"),
+    Detector("cloud_access_key", re.compile(r"\b(?:AKIA|ASIA)[A-Z0-9]{16}\b")),
+    Detector(
+        "github_token",
+        re.compile(r"\b(?:gh[pousr]_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9]{22}_[A-Za-z0-9]{59})\b"),
+    ),
+    Detector(
+        "slack_token",
+        re.compile(r"\bxox[baprs](?=[-A-Za-z0-9]{12,}\b)(?:-[A-Za-z0-9]+){2,}\b"),
+    ),
+    Detector("jwt", re.compile(r"\beyJ[A-Za-z0-9_-]{2,}\.[A-Za-z0-9_-]{2,}\.[A-Za-z0-9_-]+\b")),
+    Detector("assigned_secret", _GENERIC),
+    Detector(
+        "email",
+        re.compile(
+            r"(?<![\w.+%-])[A-Za-z0-9_+%-]+(?:\.[A-Za-z0-9_+%-]+)*@"
+            r"(?:[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?\.)+[A-Za-z]{2,}"
+            r"(?![\w-]|\.[A-Za-z0-9])"
+        ),
+    ),
+)
+
+
+@dataclass(frozen=True, order=True)
+class Span:
+    start: int
+    end: int
+    priority: int
+
+
+def _high_entropy(value: str) -> bool:
+    if len(value) < 12 or _UUID.fullmatch(value):
+        return False
+    if len(value) in {32, 40, 56, 64, 96, 128} and _HEX.fullmatch(value):
+        return False
+    frequencies = (count / len(value) for count in Counter(value).values())
+    return -sum(frequency * math.log2(frequency) for frequency in frequencies) >= 3.0
+
+
+def _value_group(match: Match[str]) -> str:
+    return next(name for name, value in match.groupdict().items() if value is not None)
+
+
+def _connection_value(text: str, match: Match[str]) -> tuple[int, int] | None:
+    start_of_line = text.rfind("\n", 0, match.start()) + 1
+    end_of_line = text.find("\n", match.end())
+    line = text[start_of_line:] if end_of_line == -1 else text[start_of_line:end_of_line]
+    if ";" not in line or not _CONNECTION_FIELD.search(line):
+        return None
+    group = _value_group(match)
+    start, end = match.span(group)
+    if group == "bare":
+        end = start + len(text[start:end].rstrip())
+    return (start, end) if start < end else None
+
+
+def _spans(text: str, detector: Detector, priority: int) -> list[Span]:
+    spans: list[Span] = []
+    for match in detector.pattern.finditer(text):
+        if detector.kind == "connection_string":
+            bounds = _connection_value(text, match)
+            if bounds is None:
+                continue
+            start, end = bounds
+        elif detector.kind == "assigned_secret":
+            start, end = match.span(_value_group(match))
+            if not _high_entropy(text[start:end]):
+                continue
+        else:
+            start, end = match.span(detector.group)
+        spans.append(Span(start, end, priority))
+    return spans
+
+
+def _contains(container: Span, item: Span) -> bool:
+    return container.start <= item.start and item.end <= container.end
+
+
+def _overlaps(first: Span, second: Span) -> bool:
+    return first.start < second.end and second.start < first.end
+
+
+def _merge(spans: list[Span]) -> list[Span]:
+    merged: list[Span] = []
+    for span in sorted(spans):
+        if merged and _overlaps(merged[-1], span):
+            previous = merged.pop()
+            span = Span(
+                previous.start, max(previous.end, span.end), min(previous.priority, span.priority)
+            )
+        merged.append(span)
+    return merged
+
+
+@dataclass(frozen=True)
+class Redactor:
+    allow_values: frozenset[str] = frozenset()
+    allow_patterns: tuple[Pattern[str], ...] = ()
+
+    def redact(self, text: str, counts: Counter[str]) -> str:
+        spans: list[Span] = []
+        allowed: list[Span] = []
+        url_passwords: list[Span] = []
+        for priority, detector in enumerate(_DETECTORS):
+            for span in _spans(text, detector, priority):
+                if detector.kind == "url_password":
+                    url_passwords.append(span)
+                if detector.kind == "email" and any(
+                    password.end == text.find("@", span.start, span.end)
+                    and _overlaps(password, span)
+                    for password in url_passwords
+                ):
+                    continue
+                value = text[span.start : span.end]
+                if value in self.allow_values or any(
+                    pattern.fullmatch(value) for pattern in self.allow_patterns
+                ):
+                    allowed.append(span)
+                else:
+                    spans.append(span)
+
+        pieces: list[str] = []
+        cursor = 0
+        for span in _merge(
+            [item for item in spans if not any(_contains(a, item) for a in allowed)]
+        ):
+            kind = _DETECTORS[span.priority].kind
+            pieces.extend((text[cursor : span.start], f"[REDACTED:{kind}]"))
+            counts[kind] += 1
+            cursor = span.end
+        pieces.append(text[cursor:])
+        return "".join(pieces)

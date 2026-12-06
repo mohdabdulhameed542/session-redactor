@@ -1,0 +1,11 @@
+[
+  {
+    "role": "system",
+    "content": "Check headers.",
+    "timestamp": "2026-12-06"
+  },
+  {
+    "role": "user",
+    "content": "{\"Authorization\": \"Bearer {{JWT}}\"}\nAuthorization: Basic {{BASIC}}\nStandalone {{JWT}}\nhttps://example:EXAMPLEpassword@contoso.com"
+  }
+]

@@ -1,0 +1,16 @@
+[
+  {
+    "role": "assistant",
+    "content": "Check local configuration.",
+    "timestamp": "2026-12-06",
+    "function_call": {
+      "name": "verify",
+      "arguments": "{}"
+    }
+  },
+  {
+    "role": "function",
+    "name": "verify",
+    "content": "{{PEM}}\nData Source=contoso.com;Password='EXAMPLE_PWD';User ID=example"
+  }
+]

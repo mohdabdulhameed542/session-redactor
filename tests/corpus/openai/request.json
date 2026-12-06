@@ -1,0 +1,28 @@
+{
+  "messages": [
+    {
+      "role": "developer",
+      "content": "Keep the request on hand.",
+      "timestamp": "2026-12-06"
+    },
+    {
+      "role": "user",
+      "content": [
+        {
+          "type": "text",
+          "text": "Authorization: Bearer EXAMPLEbearer0123456789\nAuthorization: Basic {{BASIC}}\n"
+        },
+        {
+          "type": "image_url",
+          "image_url": {
+            "url": "https://example:EXAMPLEpassword@contoso.com/attachment"
+          }
+        },
+        {
+          "type": "text",
+          "text": "{{JWT}}\nhttps://example:EXAMPLEpassword@contoso.com"
+        }
+      ]
+    }
+  ]
+}

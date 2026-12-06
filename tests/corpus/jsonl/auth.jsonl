@@ -1,0 +1,2 @@
+{"role":"user","content":"Review the request.","timestamp":"2026-12-06"}
+{"role":"assistant","content":"Authorization: Bearer EXAMPLEbearer0123456789\nAuthorization: Basic {{BASIC}}\nJWT: {{JWT}}\npostgres://example:EXAMPLEpassword@example.com/db"}

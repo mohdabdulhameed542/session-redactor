@@ -1,0 +1,7 @@
+[
+  {
+    "role": "assistant",
+    "content": "```text\n{{PEM}}\n{{GITHUB}}\n{{SLACK}}\nPassword={EXAMPLE;ODBC};Driver=Example\n```",
+    "timestamp": "2026-12-06"
+  }
+]

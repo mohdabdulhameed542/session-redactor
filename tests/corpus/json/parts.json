@@ -1,0 +1,32 @@
+{
+  "title": "Review for reader@example.com",
+  "timestamp": "2026-12-06",
+  "messages": [
+    {
+      "role": "user",
+      "content": [
+        {
+          "type": "text",
+          "text": "Run the checks."
+        },
+        {
+          "type": "image",
+          "data": "reader@example.com"
+        }
+      ]
+    },
+    {
+      "role": "assistant",
+      "content": [
+        {
+          "type": "text",
+          "text": "Cloud access: {{CLOUD_ACCESS}}\nAWS_SECRET_ACCESS_KEY='{{CLOUD_SECRET}}'\n"
+        },
+        {
+          "type": "text",
+          "text": "client_secret: \"EXAMPLE0123456789EXAMPLE\""
+        }
+      ]
+    }
+  ]
+}

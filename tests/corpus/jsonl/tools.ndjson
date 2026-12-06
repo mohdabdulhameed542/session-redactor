@@ -1,0 +1,2 @@
+{"role":"system","content":"Inspect local fixtures.","timestamp":"2026-12-06"}
+{"role":"tool","content":"{{PEM}}\nGit token: {{GITHUB}}\nMessage token: {{SLACK}}\nServer=example.com;Pwd=EXAMPLE_PWD;Database=examples"}
