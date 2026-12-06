@@ -37,7 +37,7 @@ The archive date comes from the session timestamp, the first usable message time
 
 ## Redaction and allow-lists
 
-Detectors cover private keys (PEM and PGP blocks), `Authorization` headers using the Bearer, Basic, SSWS, or token schemes, `Cookie` and `Set-Cookie` headers, passwords, connection strings, common token formats including Google API keys, and email addresses. The keys `password`, `passwd`, `pwd`, and `passphrase` match values of four or more characters. Generic names such as `api_token` require a high-entropy value and leave common hash and UUID shapes intact.
+Detectors cover private keys (PEM and PGP blocks), `Authorization` headers using the Bearer, Basic, SSWS, or token schemes, `Cookie` and `Set-Cookie` headers, passwords, connection strings and URLs with embedded passwords, AWS access key IDs and secret keys, GitHub, GitLab, Slack, npm and Stripe live tokens, `sk-` API keys, Google API keys, JWTs, and email addresses. The keys `password`, `passwd`, `pwd`, and `passphrase` match values of four or more characters. Generic names such as `api_token` require a high-entropy value and leave common hash and UUID shapes intact.
 
 Repeat `--allow VALUE` for exact values or `--allow-pattern REGEX` for full regex matches. An allowed span suppresses every detection fully inside it, whatever the detector type.
 

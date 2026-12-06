@@ -1,7 +1,5 @@
 # Changelog
 
-All notable changes to this project are documented here.
-
 ## [0.1.0] - 2026-12-06
 
 ### Added
@@ -16,4 +14,3 @@ All notable changes to this project are documented here.
 - Field paths may be dotted, and each session reports its dropped non-text parts.
 - Heading markers in turn text are escaped in Markdown output.
 - `--format messages` reads a single JSON message, and `session-redactor` is the only console script.
-- The README documents allow-list containment, shows a before-and-after example, and lists limitations.

@@ -24,4 +24,4 @@ Labels: `good first issue`, `tests`
 
 Labels: `good first issue`, `documentation`
 
-When a transcript has no usable timestamp, the archive date comes from the source file's modification time in UTC. State that in the README next to a command that exports such a file.
+The README says the archive date falls back to the source file's modification time in UTC, but shows no example. Add a command that exports a corpus transcript without timestamps and the archive filename it produces.
